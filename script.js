@@ -17,7 +17,7 @@ const FUNCTIONS = {
   exp: Math.exp,
 };
 
-function tokenize(input, ansValue) {
+function tokenize(input, ansValue, vars = {}) {
   const tokens = [];
   let i = 0;
 
@@ -53,7 +53,9 @@ function tokenize(input, ansValue) {
         name += input[i++];
       }
       const lower = name.toLowerCase();
-      if (lower === "pi") {
+      if (lower === "x" && Object.prototype.hasOwnProperty.call(vars, "x")) {
+        tokens.push({ type: "number", value: vars.x });
+      } else if (lower === "pi") {
         tokens.push({ type: "number", value: Math.PI });
       } else if (lower === "e") {
         tokens.push({ type: "number", value: Math.E });
@@ -87,8 +89,8 @@ function tokenize(input, ansValue) {
   return tokens;
 }
 
-function evaluateExpression(input, ansValue) {
-  let tokens = tokenize(input, ansValue);
+function evaluateExpression(input, ansValue, vars = {}) {
+  let tokens = tokenize(input, ansValue, vars);
   if (!tokens.length) throw new Error("Empty expression");
 
   // Unary +/- -> binary with an implicit 0 (e.g. "-5", "3*-2", "(-4)")
@@ -225,6 +227,18 @@ class Calculator {
     this.historyDiv = document.querySelector('.history');
     this.historyList = document.getElementById('historyList');
     this.emptyHistory = document.getElementById('emptyHistory');
+    this.graphExpr = document.getElementById('graphExpr');
+    this.graphCanvas = document.getElementById('graphCanvas');
+    this.graphInfo = document.getElementById('graphInfo');
+    this.graphPoints = document.getElementById('graphPoints');
+    this.convCategory = document.getElementById('convCategory');
+    this.convAmount = document.getElementById('convAmount');
+    this.convFrom = document.getElementById('convFrom');
+    this.convTo = document.getElementById('convTo');
+    this.convSwap = document.getElementById('convSwap');
+    this.convResult = document.getElementById('convResult');
+    this.convFormula = document.getElementById('convFormula');
+    this.activeTool = 'calc';
     this.currentInput = '';
     this.previousResult = 0;
     this.memory = 0;
@@ -236,10 +250,11 @@ class Calculator {
     this.updateDisplay();
     this.updateHistory();
     this.renderHistory();
+    this.setupTools();
   }
 
   init() {
-    document.querySelectorAll('button').forEach(button => {
+    document.querySelectorAll('.buttons button').forEach(button => {
       button.addEventListener('click', () => this.handleButton(button.dataset.value));
     });
 
@@ -316,6 +331,10 @@ class Calculator {
   }
 
   handleKeyPress(e) {
+    // Typing in Graph/Convert/Finance fields must not drive the calculator
+    const tag = e.target ? e.target.tagName : '';
+    if ((tag === 'INPUT' && e.target !== this.display) || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (this.activeTool !== 'calc') return;
     const key = e.key;
     if (key >= '0' && key <= '9') {
       this.appendToDisplay(key);
@@ -501,6 +520,358 @@ class Calculator {
       li.appendChild(btn);
       this.historyList.appendChild(li);
     });
+  }
+
+  /* ---------------- Math Lab tools (tabs) ---------------- */
+
+  setupTools() {
+    this.tabButtons = Array.from(document.querySelectorAll('.tab'));
+    this.panels = {
+      calc: document.getElementById('panel-calc'),
+      graph: document.getElementById('panel-graph'),
+      convert: document.getElementById('panel-convert'),
+      finance: document.getElementById('panel-finance'),
+    };
+    this.tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.activateTool(btn.dataset.tab));
+    });
+    try {
+      const saved = localStorage.getItem('mathLabTabV1');
+      if (saved && this.panels[saved]) this.activeTool = saved;
+    } catch (e) {}
+    this.applyToolVisibility();
+    this.initGraph();
+    this.initConverter();
+    this.initFinance();
+  }
+
+  applyToolVisibility() {
+    this.tabButtons.forEach((btn) => {
+      const on = btn.dataset.tab === this.activeTool;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    Object.entries(this.panels).forEach(([name, panel]) => {
+      if (panel) panel.hidden = name !== this.activeTool;
+    });
+  }
+
+  activateTool(name) {
+    if (!this.panels || !this.panels[name]) return;
+    this.activeTool = name;
+    this.applyToolVisibility();
+    try { localStorage.setItem('mathLabTabV1', name); } catch (e) {}
+    if (name === 'graph') this.drawGraph();
+    if (name === 'convert') this.updateConversion();
+    if (name === 'finance') this.updateFinance();
+  }
+
+  /* ---------------- Function grapher ---------------- */
+
+  initGraph() {
+    if (!this.graphExpr) return;
+    const drawBtn = document.getElementById('drawGraphBtn');
+    if (drawBtn) drawBtn.addEventListener('click', () => this.drawGraph());
+    this.graphExpr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.drawGraph();
+      }
+    });
+    this.graphExpr.addEventListener('input', () => this.drawGraph());
+  }
+
+  drawGraph() {
+    if (!this.graphExpr || !this.graphCanvas) return;
+    const expr = this.graphExpr.value.trim();
+    const canvas = this.graphCanvas;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0a0f14';
+    ctx.fillRect(0, 0, W, H);
+
+    if (!expr) {
+      this.graphInfo.textContent = 'Enter a function first, e.g. x^2-4x+3';
+      this.graphPoints.innerHTML = '';
+      return;
+    }
+
+    try {
+      evaluateExpression(expr, this.previousResult, { x: 0 });
+    } catch (e) {
+      this.graphInfo.textContent = 'Could not plot: ' + e.message;
+      this.graphPoints.innerHTML = '';
+      return;
+    }
+
+    const xmin = -10, xmax = 10, ymin = -10, ymax = 10;
+    const mapX = (x) => ((x - xmin) / (xmax - xmin)) * W;
+    const mapY = (y) => H - ((y - ymin) / (ymax - ymin)) * H;
+
+    const samples = [];
+    let validCount = 0;
+    for (let i = 0; i <= 240; i++) {
+      const x = xmin + (xmax - xmin) * (i / 240);
+      let y = null;
+      try {
+        const v = evaluateExpression(expr, this.previousResult, { x: x });
+        if (isFinite(v)) { y = v; validCount++; }
+      } catch (e) { /* gap in the curve */ }
+      samples.push({ x: x, y: y });
+    }
+    if (!validCount) {
+      this.graphInfo.textContent = 'No plottable points in this range.';
+      this.graphPoints.innerHTML = '';
+      return;
+    }
+
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    for (let gx = -10; gx <= 10; gx += 2) {
+      ctx.beginPath(); ctx.moveTo(mapX(gx), 0); ctx.lineTo(mapX(gx), H); ctx.stroke();
+    }
+    for (let gy = -10; gy <= 10; gy += 2) {
+      ctx.beginPath(); ctx.moveTo(0, mapY(gy)); ctx.lineTo(W, mapY(gy)); ctx.stroke();
+    }
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mapX(0), 0); ctx.lineTo(mapX(0), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, mapY(0)); ctx.lineTo(W, mapY(0)); ctx.stroke();
+
+    ctx.fillStyle = '#8f8a81';
+    ctx.font = '11px Consolas, monospace';
+    [-10, -5, 0, 5, 10].forEach((v) => {
+      ctx.fillText(String(v), mapX(v) - 6, H - 8);
+      ctx.fillText(String(v), 6, mapY(v) - 6);
+    });
+
+    ctx.strokeStyle = '#f04b22';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let pen = false;
+    samples.forEach((s) => {
+      if (s.y === null || s.y < ymin - 6 || s.y > ymax + 6) { pen = false; return; }
+      const px = mapX(s.x);
+      const py = mapY(Math.max(ymin, Math.min(ymax, s.y)));
+      if (!pen) { ctx.moveTo(px, py); pen = true; } else { ctx.lineTo(px, py); }
+    });
+    ctx.stroke();
+
+    this.graphInfo.textContent = 'f(x) = ' + expr + '  ·  shown for x in [-10, 10]';
+
+    this.graphPoints.innerHTML = '';
+    for (let xv = -5; xv <= 5; xv++) {
+      let ytxt;
+      try {
+        ytxt = this.formatNumber(evaluateExpression(expr, this.previousResult, { x: xv }));
+      } catch (e) {
+        ytxt = 'undefined';
+      }
+      const chip = document.createElement('span');
+      chip.className = 'point-chip';
+      chip.textContent = 'x=' + xv + ' → ' + ytxt;
+      this.graphPoints.appendChild(chip);
+    }
+  }
+
+  /* ---------------- Unit converter ---------------- */
+
+  initConverter() {
+    if (!this.convCategory) return;
+    this.convData = {
+      length: { defFrom: 'm', defTo: 'cm', units: { mm: ['Millimetres', 0.001], cm: ['Centimetres', 0.01], m: ['Metres', 1], km: ['Kilometres', 1000], in: ['Inches', 0.0254], ft: ['Feet', 0.3048], yd: ['Yards', 0.9144], mi: ['Miles', 1609.344] } },
+      mass: { defFrom: 'kg', defTo: 'g', units: { mg: ['Milligrams', 0.000001], g: ['Grams', 0.001], kg: ['Kilograms', 1], t: ['Tonnes', 1000], lb: ['Pounds', 0.45359237], oz: ['Ounces', 0.0283495] } },
+      temperature: { defFrom: 'C', defTo: 'F', units: { C: ['Celsius', null], F: ['Fahrenheit', null], K: ['Kelvin', null] } },
+      data: { defFrom: 'MB', defTo: 'KB', units: { B: ['Bytes', 1], KB: ['Kilobytes', 1000], MB: ['Megabytes', 1000000], GB: ['Gigabytes', 1000000000], TB: ['Terabytes', 1000000000000] } },
+      area: { defFrom: 'm2', defTo: 'cm2', units: { cm2: ['Sq centimetres', 0.0001], m2: ['Sq metres', 1], ha: ['Hectares', 10000], km2: ['Sq kilometres', 1000000], ft2: ['Sq feet', 0.09290304], ac: ['Acres', 4046.8564224] } },
+      time: { defFrom: 'h', defTo: 'min', units: { ms: ['Milliseconds', 0.001], s: ['Seconds', 1], min: ['Minutes', 60], h: ['Hours', 3600], d: ['Days', 86400] } },
+    };
+
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('mathLabConvertV1') || 'null'); } catch (e) {}
+    if (saved && this.convData[saved.cat]) this.convCategory.value = saved.cat;
+    this.populateUnits(saved);
+    if (saved && saved.amount !== undefined) this.convAmount.value = saved.amount;
+
+    this.convCategory.addEventListener('change', () => {
+      this.populateUnits(null);
+      this.updateConversion();
+    });
+    [this.convAmount, this.convFrom, this.convTo].forEach((el) => {
+      el.addEventListener('input', () => this.updateConversion());
+      el.addEventListener('change', () => this.updateConversion());
+    });
+    this.convSwap.addEventListener('click', () => {
+      const t = this.convFrom.value;
+      this.convFrom.value = this.convTo.value;
+      this.convTo.value = t;
+      this.updateConversion();
+    });
+    this.updateConversion();
+  }
+
+  populateUnits(saved) {
+    const data = this.convData[this.convCategory.value];
+    const fill = (sel, chosen) => {
+      sel.innerHTML = '';
+      Object.entries(data.units).forEach(([key, u]) => {
+        const o = document.createElement('option');
+        o.value = key;
+        o.textContent = u[0];
+        sel.appendChild(o);
+      });
+      if (data.units[chosen]) sel.value = chosen;
+    };
+    const sameCat = saved && saved.cat === this.convCategory.value;
+    fill(this.convFrom, sameCat ? saved.from : data.defFrom);
+    fill(this.convTo, sameCat ? saved.to : data.defTo);
+  }
+
+  convertTemp(v, from, to) {
+    const celsius = from === 'C' ? v : from === 'F' ? (v - 32) * 5 / 9 : v - 273.15;
+    return to === 'C' ? celsius : to === 'F' ? celsius * 9 / 5 + 32 : celsius + 273.15;
+  }
+
+  updateConversion() {
+    if (!this.convCategory) return;
+    const cat = this.convCategory.value;
+    const data = this.convData[cat];
+    const amount = parseFloat(this.convAmount.value);
+    const from = this.convFrom.value;
+    const to = this.convTo.value;
+    if (!data.units[from] || !data.units[to]) return;
+    const fromName = data.units[from][0];
+    const toName = data.units[to][0];
+
+    if (isNaN(amount) || (cat !== 'temperature' && amount < 0)) {
+      this.convResult.textContent = '—';
+      this.convFormula.textContent = 'Enter a valid amount.';
+      return;
+    }
+
+    let converted;
+    if (cat === 'temperature') {
+      converted = this.convertTemp(amount, from, to);
+      this.convFormula.textContent = 'Converted via Celsius: °C = (°F − 32) × 5/9 · K = °C + 273.15';
+    } else {
+      converted = amount * data.units[from][1] / data.units[to][1];
+      this.convFormula.textContent = `1 ${fromName} = ${this.formatNumber(data.units[from][1] / data.units[to][1])} ${toName}`;
+    }
+    try {
+      this.convResult.textContent = `${this.formatNumber(converted)} ${toName}`;
+    } catch (e) {
+      this.convResult.textContent = '—';
+    }
+    try {
+      localStorage.setItem('mathLabConvertV1', JSON.stringify({
+        cat: cat, from: from, to: to, amount: this.convAmount.value,
+      }));
+    } catch (e) {}
+  }
+
+  /* ---------------- Finance tools ---------------- */
+
+  money(v) {
+    return isFinite(v)
+      ? '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : '—';
+  }
+
+  initFinance() {
+    const panel = document.getElementById('panel-finance');
+    if (!panel) return;
+    const fields = ['finLoan', 'finRate', 'finYears', 'finGstAmount', 'finGstRate',
+      'finPrice', 'finDiscount', 'finTax', 'finSipMonthly', 'finSipReturn', 'finSipYears'];
+    try {
+      const saved = JSON.parse(localStorage.getItem('mathLabFinanceV1') || 'null');
+      if (saved) {
+        fields.forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && saved[id] !== undefined) el.value = saved[id];
+        });
+        const inc = document.getElementById('finGstInclusive');
+        if (inc && saved.finGstInclusive !== undefined) inc.checked = Boolean(saved.finGstInclusive);
+      }
+    } catch (e) {}
+    panel.addEventListener('input', () => this.updateFinance());
+    this.updateFinance();
+  }
+
+  updateFinance() {
+    const num = (id) => parseFloat(document.getElementById(id).value);
+    const set = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+
+    // EMI
+    const P = num('finLoan'), annual = num('finRate'), years = num('finYears');
+    if (isFinite(P) && P > 0 && isFinite(annual) && annual >= 0 && isFinite(years) && years > 0) {
+      const r = annual / 1200, n = Math.round(years * 12);
+      const emi = r === 0 ? P / n : P * r / (1 - Math.pow(1 + r, -n));
+      set('finEmiOut', this.money(emi));
+      set('finInterestOut', this.money(emi * n - P));
+      set('finTotalOut', this.money(emi * n));
+    } else {
+      set('finEmiOut', '—'); set('finInterestOut', '—'); set('finTotalOut', '—');
+    }
+
+    // GST
+    const gAmt = num('finGstAmount'), gRate = num('finGstRate');
+    const incl = document.getElementById('finGstInclusive').checked;
+    if (isFinite(gAmt) && gAmt >= 0 && isFinite(gRate) && gRate >= 0) {
+      let base, tax, total;
+      if (incl) {
+        total = gAmt;
+        base = gAmt / (1 + gRate / 100);
+        tax = total - base;
+      } else {
+        base = gAmt;
+        tax = gAmt * gRate / 100;
+        total = base + tax;
+      }
+      set('finGstBaseOut', this.money(base));
+      set('finGstTaxOut', this.money(tax));
+      set('finGstTotalOut', this.money(total));
+    } else {
+      set('finGstBaseOut', '—'); set('finGstTaxOut', '—'); set('finGstTotalOut', '—');
+    }
+
+    // Discount + tax
+    const price = num('finPrice'), disc = num('finDiscount'), taxr = num('finTax');
+    if (isFinite(price) && price >= 0 && isFinite(disc) && disc >= 0 && disc <= 100 && isFinite(taxr) && taxr >= 0) {
+      const sale = price * (1 - disc / 100);
+      const taxAmt = sale * taxr / 100;
+      set('finSaleOut', this.money(sale));
+      set('finTaxAmtOut', this.money(taxAmt));
+      set('finFinalOut', this.money(sale + taxAmt));
+    } else {
+      set('finSaleOut', '—'); set('finTaxAmtOut', '—'); set('finFinalOut', '—');
+    }
+
+    // SIP future value (monthly contribution, monthly compounding equiv.)
+    const sip = num('finSipMonthly'), ret = num('finSipReturn'), sy = num('finSipYears');
+    if (isFinite(sip) && sip >= 0 && isFinite(ret) && ret >= 0 && isFinite(sy) && sy > 0) {
+      const r = ret / 1200, n = Math.round(sy * 12);
+      const fv = r === 0 ? sip * n : sip * (((Math.pow(1 + r, n) - 1) / r) * (1 + r));
+      set('finSipFutureOut', this.money(fv));
+      set('finSipInvestedOut', this.money(sip * n));
+      set('finSipGainsOut', this.money(fv - sip * n));
+    } else {
+      set('finSipFutureOut', '—'); set('finSipInvestedOut', '—'); set('finSipGainsOut', '—');
+    }
+
+    try {
+      const state = {};
+      ['finLoan', 'finRate', 'finYears', 'finGstAmount', 'finGstRate', 'finPrice',
+       'finDiscount', 'finTax', 'finSipMonthly', 'finSipReturn', 'finSipYears'].forEach((id) => {
+        state[id] = document.getElementById(id).value;
+      });
+      state.finGstInclusive = document.getElementById('finGstInclusive').checked;
+      localStorage.setItem('mathLabFinanceV1', JSON.stringify(state));
+    } catch (e) {}
   }
 }
 

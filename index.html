@@ -4,13 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#070707">
-    <meta name="description" content="Advanced calculator in vanilla JavaScript — scientific functions, safe expression parser, persistent history tape, memory keys and full keyboard support.">
+    <meta name="description" content="Atharva's Math Lab — scientific calculator with safe parser, function grapher, unit converter and finance tools (EMI, GST, discount, SIP) in vanilla JavaScript.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f04b22'/%3E%3Ctext x='32' y='44' font-family='monospace' font-size='34' font-weight='bold' text-anchor='middle' fill='%23160b06'%3E%3D%3C/text%3E%3C/svg%3E">
-    <title>Calculator — Scientific, with History Tape</title>
+    <title>Atharva Math Lab — Calculator, Grapher, Converter & Finance</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="calculator">
+        <header class="app-head">
+            <p class="eyebrow">Atharva's</p>
+            <h1 class="app-title">Math Lab</h1>
+            <p class="tagline">Calculator · Grapher · Converter · Money Lab</p>
+        </header>
+        <div class="tabs" role="tablist" aria-label="Math tools">
+            <button class="tab active" id="tab-calc" role="tab" aria-selected="true" aria-controls="panel-calc" data-tab="calc" type="button">Calculator</button>
+            <button class="tab" id="tab-graph" role="tab" aria-selected="false" aria-controls="panel-graph" data-tab="graph" type="button">Graph</button>
+            <button class="tab" id="tab-convert" role="tab" aria-selected="false" aria-controls="panel-convert" data-tab="convert" type="button">Convert</button>
+            <button class="tab" id="tab-finance" role="tab" aria-selected="false" aria-controls="panel-finance" data-tab="finance" type="button">Finance</button>
+        </div>
+        <section id="panel-calc" class="tool-panel" role="tabpanel" aria-labelledby="tab-calc">
         <div class="display">
             <div class="history" aria-live="polite"></div>
             <input type="text" id="display" readonly aria-label="Calculator display">
@@ -68,6 +80,96 @@
             </div>
             <ul id="historyList" class="history-list"></ul>
             <p class="empty-history" id="emptyHistory">No calculations yet.</p>
+        </section>
+        </section>
+
+        <section id="panel-graph" class="tool-panel" role="tabpanel" aria-labelledby="tab-graph" hidden>
+            <label class="field-label" for="graphExpr">Function f(x)</label>
+            <div class="graph-controls">
+                <input id="graphExpr" type="text" value="x^2-4x+3" spellcheck="false" autocomplete="off">
+                <button id="drawGraphBtn" class="btn equals graph-draw" type="button">Draw</button>
+            </div>
+            <p class="tool-note">Try <code>sin(x)</code>, <code>x^3-2x</code>, <code>sqrt(x)</code>. Functions: sin, cos, tan, log, ln, sqrt, exp. Constants: pi, e. Press Enter to draw.</p>
+            <canvas id="graphCanvas" width="640" height="420" aria-label="Graph of the entered function"></canvas>
+            <p id="graphInfo" class="tool-note" aria-live="polite">Press Draw to plot f(x).</p>
+            <div id="graphPoints" class="points-panel" aria-label="Sample points"></div>
+        </section>
+
+        <section id="panel-convert" class="tool-panel" role="tabpanel" aria-labelledby="tab-convert" hidden>
+            <div class="convert-grid">
+                <label>Category
+                    <select id="convCategory">
+                        <option value="length">Length</option>
+                        <option value="mass">Mass</option>
+                        <option value="temperature">Temperature</option>
+                        <option value="data">Data (storage)</option>
+                        <option value="area">Area</option>
+                        <option value="time">Time</option>
+                    </select>
+                </label>
+                <label>Amount
+                    <input id="convAmount" type="number" value="1" step="any">
+                </label>
+                <label>From
+                    <select id="convFrom"></select>
+                </label>
+                <button id="convSwap" class="btn function conv-swap" type="button" aria-label="Swap units">&#8646;</button>
+                <label>To
+                    <select id="convTo"></select>
+                </label>
+            </div>
+            <div class="result-box" aria-live="polite"><span id="convResult">—</span></div>
+            <p id="convFormula" class="tool-note"></p>
+        </section>
+
+        <section id="panel-finance" class="tool-panel" role="tabpanel" aria-labelledby="tab-finance" hidden>
+            <article class="finance-card">
+                <h2>EMI Calculator</h2>
+                <label>Loan amount (₹)<input id="finLoan" type="number" value="500000" min="0" step="any"></label>
+                <label>Annual interest rate (%)<input id="finRate" type="number" value="10" min="0" step="any"></label>
+                <label>Tenure (years)<input id="finYears" type="number" value="5" min="0" step="any"></label>
+                <dl class="finance-out">
+                    <div><dt>Monthly EMI</dt><dd id="finEmiOut">—</dd></div>
+                    <div><dt>Total interest</dt><dd id="finInterestOut">—</dd></div>
+                    <div><dt>Total payable</dt><dd id="finTotalOut">—</dd></div>
+                </dl>
+            </article>
+
+            <article class="finance-card">
+                <h2>GST Calculator</h2>
+                <label>Amount (₹)<input id="finGstAmount" type="number" value="10000" min="0" step="any"></label>
+                <label>GST rate (%)<input id="finGstRate" type="number" value="18" min="0" step="any"></label>
+                <label class="check-row"><input id="finGstInclusive" type="checkbox"> Amount already includes GST</label>
+                <dl class="finance-out">
+                    <div><dt>Base amount</dt><dd id="finGstBaseOut">—</dd></div>
+                    <div><dt>GST amount</dt><dd id="finGstTaxOut">—</dd></div>
+                    <div><dt>Total</dt><dd id="finGstTotalOut">—</dd></div>
+                </dl>
+            </article>
+
+            <article class="finance-card">
+                <h2>Discount + Tax</h2>
+                <label>Price (₹)<input id="finPrice" type="number" value="1000" min="0" step="any"></label>
+                <label>Discount (%)<input id="finDiscount" type="number" value="10" min="0" max="100" step="any"></label>
+                <label>Tax (%)<input id="finTax" type="number" value="18" min="0" step="any"></label>
+                <dl class="finance-out">
+                    <div><dt>After discount</dt><dd id="finSaleOut">—</dd></div>
+                    <div><dt>Tax amount</dt><dd id="finTaxAmtOut">—</dd></div>
+                    <div><dt>Final price</dt><dd id="finFinalOut">—</dd></div>
+                </dl>
+            </article>
+
+            <article class="finance-card">
+                <h2>SIP / Future Value</h2>
+                <label>Monthly investment (₹)<input id="finSipMonthly" type="number" value="10000" min="0" step="any"></label>
+                <label>Expected return (% per year)<input id="finSipReturn" type="number" value="12" min="0" step="any"></label>
+                <label>Duration (years)<input id="finSipYears" type="number" value="10" min="0" step="any"></label>
+                <dl class="finance-out">
+                    <div><dt>Future value</dt><dd id="finSipFutureOut">—</dd></div>
+                    <div><dt>Invested</dt><dd id="finSipInvestedOut">—</dd></div>
+                    <div><dt>Estimated gains</dt><dd id="finSipGainsOut">—</dd></div>
+                </dl>
+            </article>
         </section>
     </div>
     <script src="script.js"></script>

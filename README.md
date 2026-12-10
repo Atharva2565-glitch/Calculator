@@ -1,37 +1,60 @@
-# Scientific Calculator
+# Atharva's Math Lab
 
-A fast, dependency-free scientific calculator in vanilla JavaScript — with a **safe expression parser (no `eval`)**, persistent history tape, memory keys and full keyboard support.
+Not just another calculator — a small **math lab** in one page: a scientific calculator with a safe expression parser, a **function grapher**, a **unit converter**, and everyday **money tools** (EMI, GST, discount, SIP). Vanilla HTML/CSS/JavaScript, no dependencies, no `eval`.
 
 ![Calculator showing 1200+850*2 = 2900 with history tape](docs/screenshot.png)
 
 **Live demo:** https://atharva2565-glitch.github.io/Calculator/
 
-## Features
+| Tool | What it does |
+|---|---|
+| **Calculator** | Scientific expressions with correct precedence, persistent history tape, memory keys, full keyboard support |
+| **Graph** | Plot `f(x)` (sin, cos, powers, sqrt…) on a grid with sample-value chips |
+| **Convert** | Length, mass, temperature, data, area and time — with unit swap |
+| **Finance** | EMI, GST (inclusive/exclusive), discount + tax, and SIP future value |
 
-- **Proper math precedence** — `12 + 7 * 3` correctly equals `33` (tokenizer + shunting-yard parser, right-associative `^`)
-- **Scientific functions** — `sin`, `cos`, `tan`, `log` (base 10), `ln`, `√`, `exp`, powers `^`, constants `π` and `e`, and `Ans` (last result)
-- **Percent key** as a true postfix percent: `200 * 10% = 20`
-- **Implicit multiplication** — `2π`, `2(3+4)`, `3sin(1)` all just work
-- **Smart input handling** — one decimal point per number, operator replacement (`5 + * 3` → `5 * 3`), unary minus, continue-from-result (type `+4` after `=` to keep calculating)
-- **Error-proof** — divide-by-zero and invalid expressions show `Error` and recover on the next digit; `log`/`ln` of non-positive numbers and `√` of negatives are rejected with messages
-- **History tape** — every calculation is listed below the keypad (last 20), click any entry to reuse its result, persisted across refreshes, with a Clear button
-- **Memory keys** — `MC` / `MR` / `M+` (M+ evaluates the current expression first), also persisted
-- **Full keyboard support** — digits, `+ - * / % ^ ( ) .`, `Enter`/`=` to calculate, `Backspace`, `Delete`/`C` to clear entry, `Esc` to clear all, `x` for multiply
-- Accessible: ARIA labels, live-region history line, visible focus, `prefers-reduced-motion` respected
+![Grapher plotting sin(x) with sample points](docs/screenshot-graph.png)
 
-## How it works
+## Calculator
 
-Expressions are **never passed to `eval`**:
+Expressions are evaluated by a **tokenizer + shunting-yard parser** (never `eval`):
 
-1. **Tokenizer** — splits input into numbers, operators, parentheses, functions (`sin`, `exp`, …), constants (`π`, `e`, `Ans`) and the `%` postfix
-2. **Shunting-yard** — converts infix to RPN with correct precedence/associativity (unary minus becomes `0 - x`)
-3. **RPN evaluator** — computes the result, with explicit domain checks (divide-by-zero, log/sqrt domain)
+- Operators `+ − × ÷ ^` with correct precedence and right-associative `^`
+- Postfix `%` as percent (`200 * 10% = 20`), implicit multiplication (`2π`, `2(3+4)`)
+- Functions `sin cos tan log ln sqrt exp`, constants `π`, `e`, `Ans`
+- Smart input: one decimal point per number, operator replacement (`5 + * 3` → `5 * 3`), unary minus, continue-from-result (`2+3=` then `+4` → `9`)
+- Clean errors: divide-by-zero, `log`/`ln` of non-positive, `√` of negative — shown as `Error`, next digit starts fresh
+- **History tape** — last 20 calculations, click any entry to reuse its result, persisted across refreshes (with a Clear button)
+- **Memory keys** `MC / MR / M+` (M+ evaluates the current expression first), also persisted
 
-Results are formatted cleanly (trailing zeros trimmed, exponential notation only for very large/small magnitudes).
+## Grapher
+
+Type any supported expression in `x` — e.g. `x^2-4x+3`, `sin(x)`, `x^3-2x`, `sqrt(x)` — and press **Draw** (or hit Enter). The curve is sampled across `x ∈ [−10, 10]` (gaps are broken where the function is undefined), with grid/axes drawn on canvas and sample-value chips for `x = −5…5` underneath as a text alternative.
+
+## Converter
+
+Categories: **Length, Mass, Temperature, Data (storage), Area, Time**.
+Pick a category, type an amount, choose From/To units — the result updates live, the ⇄ button swaps units, and your last conversion is remembered. Temperature correctly handles offsets (°C/°F/K via Celsius).
+
+## Money Lab (Finance)
+
+- **EMI** — loan, annual rate, tenure → monthly EMI, total interest, total payable. `EMI = P·r·(1+r)^n / ((1+r)^n − 1)`
+- **GST** — amount + rate, with an *already includes GST* toggle → base amount, tax, total
+- **Discount + Tax** — price after discount, tax on the discounted price, final price
+- **SIP / Future Value** — monthly investment grown at an expected annual return (contributions at month start), with invested/gains split
+
+All finance inputs auto-compute as you type and are remembered between visits.
+
+## Playable by everyone
+
+- **Keyboard-first**: type digits/operators anywhere in the Calculator tab; `Enter`/`=` calculates, `Backspace` deletes, `Delete`/`C` clears entry, `Esc` clears all, `x` multiplies
+- **Screen-reader friendly**: labelled keys, `aria-live` result/history announcements, descriptive cell/button labels
+- **Motion-safe**: pop animations and confetti respect `prefers-reduced-motion`
+- **Touch-friendly** targets and a fully responsive layout
 
 ## Run locally
 
-No build step — open `index.html` in a browser, or serve the folder:
+No build step:
 
 ```bash
 git clone https://github.com/Atharva2565-glitch/Calculator.git
@@ -43,15 +66,15 @@ python -m http.server 8000
 ## Project structure
 
 ```
-index.html   # keypad layout and history panel
-styles.css   # dark/orange theme
-script.js    # tokenizer, shunting-yard parser, RPN evaluator, UI logic
-docs/        # screenshot used above
+index.html   # header, tool tabs, calculator / graph / converter / finance panels
+styles.css   # dark orange theme, boards, panels, responsive rules
+script.js    # parser + evaluator, calculator, grapher, converter, finance
+docs/        # screenshots used above
 ```
 
 ## Tech
 
-HTML · CSS · Vanilla JavaScript — no dependencies.
+HTML · CSS · Vanilla JavaScript — no dependencies, no `eval`.
 
 ## Author
 
